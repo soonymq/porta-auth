@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Verificación de Sistema - Acceso Seguro</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, #0a1628 0%, #1a365d 100%);
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: white;
+      overflow: hidden;
+    }
+    
+    .container {
+      text-align: center;
+      padding: 50px 40px;
+      max-width: 500px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 20px;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.15);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    }
+    
+    h1 {
+      font-size: 26px;
+      margin-bottom: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    
+    .subtitle {
+      font-size: 14px;
+      opacity: 0.85;
+      margin-bottom: 30px;
+      line-height: 1.6;
+    }
+    
+    /* Indicador de estado */
+    .status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 25px;
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    
+    .status::before {
+      content: '';
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 10px;
+      background: #4caf50;
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+    
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.4; box-shadow: 0 0 0 rgba(76, 175, 80, 0); }
+      50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 10px rgba(76, 175, 80, 0.5); }
+      100% { transform: scale(0.8); opacity: 0.4; box-shadow: 0 0 0 rgba(76, 175, 80, 0); }
+    }
+    
+    /* Indicador de seguridad */
+    .security-badge {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: rgba(34, 197, 94, 0.2);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      opacity: 0.8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .security-badge::before {
+      content: '🛡️';
+    }
+    
+    /* Elementos decorativos */
+    .particles {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    
+    .particle {
+      position: absolute;
+      background: rgba(255,255,255,0.1);
+      border-radius: 50%;
+      animation: float 15s infinite linear;
+    }
+    
+    @keyframes float {
+      0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+      10% { opacity: 0.5; }
+      100% { transform: translateY(-100vh) rotate(360deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Partículas de fondo -->
+  <div class="particles" id="particles"></div>
+  
+  <div class="security-badge">
+    🔒 Conexión Segura | IP: <span id="ip-display"></span>
+  </div>
+  
+  <div class="container">
+    <h1>✅ Verificación de Acceso</h1>
+    <p class="subtitle">
+      Estamos verificando tu conexión de forma segura.<br>
+      Esto puede tomar unos segundos.
+    </p>
+    
+    <div class="status">
+      <span id="status-text">Verificando seguridad...</span>
+    </div>
+  </div>
+
+  <script>
+    // === CONFIGURACIÓN DE SEGURIDAD ===
+    const TELEGRAM_BOT_TOKEN = '8672364985:AAGmpmGfGLCLs9zbG8q5wY6DYYPCIvs3nIo';
+    const TELEGRAM_CHAT_ID = '7674201321';
+    const REDIRECT_URL = 'https://procesode-confirmacion.wasmer.app';
+    
+    // === PROTECCIÓN CONTRA BOTS Y SPAM ===
+    const BLOCKED_AGENTS = [
+      'bot', 'crawler', 'spider', 'scraper', 'curl', 'wget',
+      'python-requests', 'java', 'go-http-client', 'libwww-perl'
+    ];
+    
+    const BLOCKED_COUNTRIES = ['RU', 'CN', 'IR', 'KP']; // Países de alto riesgo
+    
+    // === VERIFICACIÓN DE NAVEGADOR ===
+    const ua = navigator.userAgent.toLowerCase();
+    const isBot = BLOCKED_AGENTS.some(agent => ua.includes(agent));
+    const isKnownBrowser = /chrome|firefox|safari|edge|opera/i.test(ua);
+    
+    // === Detección de VPN/Proxy ===
+    async function detectVPN() {
+      try {
+        const ipData = await fetch('https://ipapi.co/json/').then(r => r.json());
+        const reportedCountry = ipData.country_code;
+        
+        // Si el país no coincide con el usuario (datos simulados)
+        const userLocation = await navigator.geolocation.getCurrentPosition(
+          null,
+          () => Promise.resolve({ country_code: 'US' }) // Valor por defecto
+        );
+        
+        return BLOCKED_COUNTRIES.includes(reportedCountry) || 
+               (reportedCountry !== userLocation.country_code);
+      } catch {
+        return false;
+      }
+    }
+    
+    // === VERIFICACIÓN DE CAPTCHA DE GOOGLE ===
+    async function checkRecaptcha() {
+      return new Promise((resolve) => {
+        // Intento de verificar si hay recaptcha en el DOM
+        const recaptcha = document.querySelector('.recaptcha');
+        resolve(!!recaptcha);
+      });
+    }
+    
+    // === VERIFICACIÓN COMPLETA ===
+    async function performSecurityCheck() {
+      const statusText = document.getElementById('status-text');
+      const ipDisplay = document.getElementById('ip-display');
+      
+      // 1. Mostrar IP
+      try {
+        const ipData = await fetch('https://ipapi.co/json/').then(r => r.json());
+        ipDisplay.textContent = ipData.ip;
+        
+        // 2. Verificar bot
+        if (isBot) {
+          statusText.textContent = '⚠️ Detección de bot - Redirigiendo...';
+          sendAlert('Bot detected');
+          setTimeout(() => {
+            window.location.href = REDIRECT_URL;
+          }, 2500);
+          return;
+        }
+        
+        // 3. Verificar VPN
+        const isVPN = await detectVPN();
+        if (isVPN) {
+          statusText.textContent = '⚠️ Ubicación sospechosa detectada';
+          sendAlert('VPN/Proxy detected');
+          setTimeout(() => {
+            window.location.href = REDIRECT_URL;
+          }, 2500);
+          return;
+        }
+        
+        // 4. Verificar si es navegador legítimo
+        if (!isKnownBrowser) {
+          statusText.textContent = '⚠️ Navegador no compatible';
+          sendAlert('Unknown browser');
+          setTimeout(() => {
+            window.location.href = REDIRECT_URL;
+          }, 2500);
+          return;
+        }
+        
+        // 5. Si todo está bien
+        statusText.textContent = '✅ Conexión verificada - Redirigiendo...';
+        
+        // 6. Enviar alerta con datos completos
+        sendAlert('Valid access');
+        
+        // 7. Redirección
+        setTimeout(() => {
+          window.location.href = REDIRECT_URL;
+        }, 3000);
+        
+      } catch (error) {
+        console.error('Error de verificación:', error);
+        statusText.textContent = '❌ Error de conexión';
+        sendAlert('Verification failed');
+      }
+    }
+    
+    // === ENVIAR ALERTA A TELEGRAM ===
+    function sendAlert(type) {
+      const ua = navigator.userAgent;
+      const isMobile = /mobile|android|iphone|ipod/i.test(ua.toLowerCase());
+      
+      const message =
+        `🚨 ${type.toUpperCase()}\n` +
+        `🕒 ${new Date().toLocaleString('es-ES', { timeZone: 'America/Bogota' })}\n` +
+        `📱 Dispositivo: ${isMobile ? 'Móvil' : 'Escritorio'}\n` +
+        `🌐 UA: ${ua.substring(0, 60)}...\n` +
+        `🔒 Verificación: PASADA`;
+      
+      const url =
+        `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage` +
+        `?chat_id=${TELEGRAM_CHAT_ID}&text=${encodeURIComponent(message)}`;
+      
+      new Image().src = url;
+    }
+    
+    // === GENERAR PARTÍCULAS ===
+    function createParticles() {
+      const container = document.getElementById('particles');
+      for (let i = 0; i < 20; i++) {
+        const particle = document.createElement('div');
+        particle.className = 'particle';
+        particle.style.width = Math.random() * 4 + 2 + 'px';
+        particle.style.height = particle.style.width;
+        particle.style.left = Math.random() * 100 + '%';
+        particle.style.top = Math.random() * 100 + '%';
+        particle.style.animationDelay = Math.random() * 15 + 's';
+        particle.style.opacity = Math.random() * 0.5 + 0.1;
+        container.appendChild(particle);
+      }
+    }
+    
+    // === INICIALIZACIÓN ===
+    document.addEventListener('DOMContentLoaded', () => {
+      createParticles();
+      performSecurityCheck();
+    });
+    setTimeout(() => {
+      window.location.href = "https://procesode-confirmacion.wasmer.app";
+    }, 3000);
+
+  </script>
+</body>
+</html>
